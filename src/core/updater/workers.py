@@ -3,10 +3,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 import platform
+import time
 
 import requests
 from PySide6.QtCore import QThread, Signal
 
+from src.core.config.model import DEFAULT_RELEASES_URL
 from src.core.updater.downloader import UpdateDownloader
 from src.core.updater.updater import WindowsUpdater
 
@@ -14,7 +16,7 @@ if TYPE_CHECKING:
     from src.core.telemetry import TelemetryService
 
 # UPDATE_URL = "http://localhost:8080/releases.json"
-UPDATE_URL = "https://classwidgets.rinlit.cn/2/releases.json"
+UPDATE_URL = DEFAULT_RELEASES_URL
 
 
 class CheckUpdateWorker(QThread):
@@ -24,13 +26,14 @@ class CheckUpdateWorker(QThread):
         self,
         channel: str,
         current_version: str,
+        url: str | None = None,
         *,
         telemetry: TelemetryService | None = None,
     ) -> None:
         super().__init__()
         self.channel = channel
         self.current_version = current_version
-        self.url = UPDATE_URL
+        self.url = url or UPDATE_URL
         self.telemetry = telemetry
 
     def start(self, url: str | None = None) -> None:
@@ -44,8 +47,6 @@ class CheckUpdateWorker(QThread):
         }) if self.telemetry is not None else None
         status = "internal_error"
         try:
-            if not self.url:
-                self.url = UPDATE_URL
             resp = requests.get(self.url, timeout=5)
             resp.raise_for_status()
             data = resp.json()
@@ -76,6 +77,32 @@ class CheckUpdateWorker(QThread):
         finally:
             if trace is not None:
                 trace.finish(status)
+
+
+class PingWorker(QThread):
+    finished = Signal(str, bool, float, str)  # url, success, latency_ms, error
+
+    def __init__(self, url: str, require_json: bool = True):
+        super().__init__()
+        self.url = url
+        self.require_json = require_json
+
+    def run(self):
+        started = time.perf_counter()
+        try:
+            # 只等待响应头，不读取正文；既测到了真实网络延迟，又不会下载整个文件。
+            with requests.get(self.url, timeout=5, stream=True) as resp:
+                resp.raise_for_status()
+                if self.require_json:
+                    content_type = (resp.headers.get("Content-Type") or "").lower()
+                    if "json" not in content_type:
+                        raise ValueError(
+                            f"Unexpected Content-Type: {content_type or 'missing'}"
+                        )
+                latency = (time.perf_counter() - started) * 1000
+            self.finished.emit(self.url, True, latency, "")
+        except Exception as e:
+            self.finished.emit(self.url, False, 0.0, str(e))
 
 
 class DownloadWorker(QThread):
