@@ -374,6 +374,51 @@ class WidgetsWindow(ReleasableWindow, QObject):
             self.root_window.setFlag(Qt.WindowTransparentForInput, False)
         self._update_text_avoidance_rects(text_avoid_rects)
 
+    def _update_text_avoidance_rects(self, scene_rects: dict[str, QRect]) -> None:
+        """把小组件的场景矩形换算成物理屏幕坐标，交给文字遮挡检测线程。"""
+        detector = getattr(self.app_central, "text_avoidance", None)
+        if detector is None:
+            return
+        try:
+            hide_cfg = self.app_central.configs.interactions.hide
+            enabled = bool(hide_cfg.text_avoid) and not bool(hide_cfg.state)
+        except Exception:  # noqa: BLE001
+            enabled = False
+        if (
+            not enabled
+            or not scene_rects
+            or not self.root_window
+            or not self.root_window.isVisible()
+        ):
+            detector.set_widget_rects({})
+            return
+        if sys.platform != "win32":
+            detector.set_widget_rects({})
+            return
+        try:
+            import win32gui
+
+            hwnd = int(self.root_window.winId())
+            left, top, right, bottom = win32gui.GetWindowRect(hwnd)
+            scale_x = (right - left) / max(1, self.root_window.width())
+            scale_y = (bottom - top) / max(1, self.root_window.height())
+            rects = {}
+            for instance_id, rect in scene_rects.items():
+                width = round(rect.width() * scale_x)
+                height = round(rect.height() * scale_y)
+                if width <= 0 or height <= 0:
+                    continue
+                rects[instance_id] = (
+                    round(left + rect.x() * scale_x),
+                    round(top + rect.y() * scale_y),
+                    width,
+                    height,
+                )
+            detector.set_widget_rects(rects)
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("Text avoidance: failed to publish widget rects: {}", exc)
+            detector.set_widget_rects({})
+
     def update_mouse_state(self):
         if self._mask_animation_active:
             return  # 动画期间窗口处于输入穿透状态

@@ -37,6 +37,14 @@ Item {
     property bool isTopPosition: preferences.widgets_anchor.indexOf("top_") === 0
     property real hideFade: 0
 
+    // 超宽自适应（移植自 PR #182）：编辑模式下整体等比缩放以适配屏幕宽度
+    readonly property real availWidth: Math.max(240, Screen.width - 16)
+    readonly property real overflowScale: width > availWidth ? availWidth / width : 1.0
+    readonly property bool overflows: editMode && width > availWidth
+    readonly property real effectiveWidth: width * (editMode ? overflowScale : 1.0)
+    scale: editMode ? overflowScale : 1.0
+    transformOrigin: Item.TopLeft
+
     signal contentGeometryChanged()
     signal widgetTapped()
 
@@ -123,10 +131,10 @@ Item {
             return preferences.widgets_offset_x
         case "top_center":
         case "bottom_center":
-            return (parent.width - width) / 2 + preferences.widgets_offset_x
+            return (parent.width - effectiveWidth) / 2 + preferences.widgets_offset_x
         case "top_right":
         case "bottom_right":
-            return parent.width - width - preferences.widgets_offset_x
+            return parent.width - effectiveWidth - preferences.widgets_offset_x
         }
         return 0
     }
@@ -182,8 +190,11 @@ Item {
         return shownY
     }
 
-    // x：正常位置 → 隐藏位置，按 hideProgress 混合
-    x: shownX + (hiddenX - shownX) * hideProgress + dragOffsetX
+    // x：正常位置 → 隐藏位置，按 hideProgress 混合（编辑模式超宽时贴左 8px）
+    x: {
+        var value = shownX + (hiddenX - shownX) * hideProgress + dragOffsetX
+        return overflows ? Math.max(8, value) : value
+    }
 
     // y：先按 editProgress 混到编辑位置，再按 hideProgress 混到隐藏位置
     y: {
