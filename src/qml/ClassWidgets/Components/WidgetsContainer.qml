@@ -29,7 +29,10 @@ Item {
     property real hideMargin: {
         if (floatingMode) return 0
         if (fullyHide) return 0  // 完全隐藏：不残留边缘小条
-        return Qt.platform.os === "osx" ? 48 : 24
+        var depth = preferences.widgets_hide_depth
+        if (depth === undefined || depth === null)
+            return Qt.platform.os === "osx" ? 48 : 24
+        return depth
     }
     property bool isTopPosition: preferences.widgets_anchor.indexOf("top_") === 0
     property real hideFade: 0
