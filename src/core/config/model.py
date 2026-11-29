@@ -130,6 +130,7 @@ class HideInteractionsConfig(ConfigBaseModel):
     action: TapAction = TapAction.HIDE  # 触发隐藏时的行为（隐藏 / 切换迷你模式 / 浮窗）
     no_hide_subjects: list[str] = Field(default_factory=list)  # 永不自动隐藏的课程名称（对所有课表、所有隐藏触发条件生效）
     last_exempt_schedule: str = ""  # “永不自动隐藏”选择器上次查看的课表（仅用于恢复界面状态）
+    fully_hide: bool = False  # 完全隐藏：隐藏时不在屏幕边缘残留唤回小条
 
     class Config:
         use_enum_values = True
